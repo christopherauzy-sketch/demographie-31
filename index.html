@@ -1,0 +1,2307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="dashboard">
+  <meta name="design-style" content="briefing">
+  <title>Haute-Garonne : Carte interactive de la dynamique démographique</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Page and surfaces: warm stone-white paper */
+      --background: #faf9f5;
+      --surface-container-low: #ffffff;
+      --surface-container: #f1efe8;
+      --surface-container-high: #e6e2d6;
+
+      /* Ink */
+      --on-surface: #17181a;
+      --on-surface-variant: #56585c;
+
+      /* Rules */
+      --outline: #17181a;
+      --outline-variant: #dedad0;
+      --input-border: #c8c4b8;
+
+      /* Accents */
+      --primary: #17181a;
+      --on-primary: #faf9f5;
+      --primary-container: #f2b705;
+      --on-primary-container: #17181a;
+      --secondary: #1f4e5f;
+      --tertiary: #785008;
+      --error: #b42318;
+      --on-error: #ffffff;
+
+      /* Data series & demographic status */
+      --data-1: #1f4e5f;
+      --data-2: #d99000;
+      --data-3: #2b6e52;
+      --data-4: #b84a39;
+      --data-context: #c4bfb2;
+
+      /* Semantic growth / decline palette */
+      --positive: #2b6e52;
+      --positive-strong: #1b4d38;
+      --positive-mid: #3c8c69;
+      --positive-soft: #e4f1eb;
+      --decline: #b84a39;
+      --decline-strong: #872b1e;
+      --decline-mid: #d16857;
+      --decline-soft: #f9e6e3;
+      --warning: #d99000;
+      --warning-soft: #fbf3db;
+
+      /* Map cartography tokens */
+      --map-canvas: #ebe7dc;
+      --map-land: #f6f4ed;
+      --map-spain: #e6e1d4;
+      --map-dept: #ffffff;
+      --map-dept-stroke: #1f4e5f;
+      --map-border: #b8b2a2;
+      --map-river: #8ab4c4;
+
+      /* Focus ring */
+      --focus: #1f4e5f;
+
+      /* Fonts */
+      --font-headline: 'Source Serif 4', serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+      --font-label: 'Geist Mono', monospace;
+
+      /* Type scale (Dashboard) */
+      --display-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.35rem);
+      --headline-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
+      --subhead-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+      --body-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+      --label-size: 0.75rem;
+
+      /* Spacing scale (4pt base) */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+
+      /* Shape */
+      --rounded: 0.25rem;
+      --rounded-lg: 0.375rem;
+      --rounded-full: 0.25rem;
+      --badge-radius: 2px;
+
+      /* Style effects */
+      --section-rule: 1.5px solid var(--outline);
+      --card-border: 1px solid var(--outline-variant);
+      --heading-tracking: -0.02em;
+      --label-tracking: 0.08em;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    header { position: static !important; }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2.5px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .page-grid {
+      display: grid;
+      gap: var(--space-lg);
+      padding: var(--space-lg);
+      max-width: 1320px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Briefing Dossier Bar */
+    .dossier-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      border-bottom: var(--section-rule);
+      padding-bottom: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .dossier-bar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .dossier-pill {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 0.6875rem;
+      letter-spacing: var(--label-tracking);
+      text-transform: uppercase;
+      padding: 0.2rem 0.55rem;
+      border-radius: var(--badge-radius);
+    }
+    .dossier-meta {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .title {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: var(--display-size);
+      letter-spacing: var(--heading-tracking);
+      line-height: 1.08;
+      margin: 0;
+      color: var(--on-surface);
+    }
+    .standfirst {
+      font-family: var(--font-body);
+      font-weight: 600;
+      font-size: var(--subhead-size);
+      color: var(--secondary);
+      margin: var(--space-sm) 0 0 0;
+      max-width: 72ch;
+      line-height: 1.45;
+    }
+
+    /* KPI Summary Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+
+    .figure-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md) var(--space-lg);
+    }
+    .kpi-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+    .kpi-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--on-surface-variant);
+      font-weight: 500;
+    }
+    .kpi-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .kpi-dot.pos { background: var(--positive); }
+    .kpi-dot.dec { background: var(--decline); }
+    .kpi-dot.warn { background: var(--warning); }
+    .kpi-dot.net { background: var(--secondary); }
+
+    .kpi-value-row {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-sm);
+      margin-top: var(--space-xs);
+    }
+    .kpi-value {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: clamp(1.65rem, 1.3rem + 1vw, 2.1rem);
+      line-height: 1.05;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    .kpi-value.pos { color: var(--positive-strong); }
+    .kpi-value.dec { color: var(--decline-strong); }
+    .kpi-value.warn { color: var(--tertiary); }
+    .kpi-value.net { color: var(--secondary); }
+
+    .kpi-share {
+      font-family: var(--font-label);
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub {
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+      margin-top: var(--space-xs);
+    }
+    .kpi-bar {
+      height: 5px;
+      background: var(--surface-container-high);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: var(--space-sm);
+    }
+    .kpi-bar > span {
+      display: block;
+      height: 100%;
+      transition: width var(--dur-long) var(--ease-out);
+    }
+    .kpi-bar > span.pos { background: var(--positive); }
+    .kpi-bar > span.dec { background: var(--decline); }
+    .kpi-bar > span.warn { background: var(--warning); }
+    .kpi-bar > span.net { background: var(--secondary); }
+
+    /* Main Asymmetric Workspace */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .panel-title {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: var(--headline-size);
+      letter-spacing: var(--heading-tracking);
+      margin: 0;
+    }
+    .panel-subtitle {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+
+    /* Controls Bar */
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: var(--space-md);
+      margin-bottom: var(--space-md);
+      padding-bottom: var(--space-md);
+      border-bottom: 1px solid var(--outline-variant);
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .control-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--on-surface-variant);
+      font-weight: 500;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-height: 44px;
+      padding: 0.45rem 0.85rem;
+      border-radius: var(--rounded);
+      border: 1px solid var(--input-border);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out),
+                  border-color var(--dur-micro) var(--ease-out),
+                  color var(--dur-micro) var(--ease-out);
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--surface-container);
+      border-color: var(--on-surface);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn[aria-pressed="true"],
+    .btn.active {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+    .btn.pos-filter[aria-pressed="true"] {
+      background: var(--positive);
+      color: var(--on-error);
+      border-color: var(--positive);
+    }
+    .btn.dec-filter[aria-pressed="true"] {
+      background: var(--decline);
+      color: var(--on-error);
+      border-color: var(--decline);
+    }
+    .btn.warn-filter[aria-pressed="true"] {
+      background: var(--tertiary);
+      color: var(--on-error);
+      border-color: var(--tertiary);
+    }
+    .btn-sm {
+      min-height: 36px;
+      padding: 0.3rem 0.65rem;
+      font-size: 0.8125rem;
+    }
+
+    /* Map Container */
+    .map-shell {
+      position: relative;
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      overflow: hidden;
+      background: var(--map-canvas);
+    }
+    #map {
+      width: 100%;
+      height: 560px;
+      min-height: 560px;
+      background-color: var(--map-canvas);
+      background-image:
+        linear-gradient(var(--outline-variant) 1px, transparent 1px),
+        linear-gradient(90deg, var(--outline-variant) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+    .leaflet-container {
+      background: transparent;
+      font-family: var(--font-body);
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: var(--rounded);
+      border: 1px solid var(--outline-variant);
+      box-shadow: none;
+      color: var(--on-surface);
+    }
+    .leaflet-popup-tip {
+      box-shadow: none;
+      border: 1px solid var(--outline-variant);
+    }
+    .zone-label-icon {
+      background: transparent;
+      border: none;
+      pointer-events: none;
+    }
+    .zone-label-text {
+      font-family: var(--font-label);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--secondary);
+      opacity: 0.72;
+      white-space: nowrap;
+      text-shadow: 0 1px 0 var(--surface-container-low);
+    }
+
+    /* Map Legend & Attribution */
+    .map-footer {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+    .legend-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+      padding: var(--space-sm) var(--space-md);
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+    }
+    .legend-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .legend-title {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      color: var(--on-surface-variant);
+      font-weight: 600;
+      margin-right: var(--space-xs);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      color: var(--on-surface);
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid var(--surface-container-low);
+      display: inline-block;
+    }
+    .swatch.pos-hi { background: var(--positive-strong); }
+    .swatch.pos-lo { background: var(--positive-mid); }
+    .swatch.warn { background: var(--warning); }
+    .swatch.dec-lo { background: var(--decline-mid); }
+    .swatch.dec-hi { background: var(--decline-strong); }
+    .map-caption {
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      color: var(--on-surface-variant);
+    }
+
+    /* Right Column: Search & Inspector */
+    .sidebar-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .search-input-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.5rem 2.5rem 0.5rem 0.85rem;
+      border: 1px solid var(--input-border);
+      border-radius: var(--rounded);
+      background: var(--surface-container-low);
+      font-size: 0.9375rem;
+    }
+    .search-input:focus {
+      border-color: var(--secondary);
+    }
+    .search-clear {
+      position: absolute;
+      right: 0.5rem;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      color: var(--on-surface-variant);
+      display: none;
+      padding: 0.25rem;
+    }
+    .search-clear.visible {
+      display: inline-flex;
+    }
+    .search-results {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      z-index: 900;
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline);
+      border-radius: var(--rounded);
+      margin-top: 2px;
+      max-height: 260px;
+      overflow-y: auto;
+      display: none;
+    }
+    .search-results.open { display: block; }
+    .search-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--outline-variant);
+      padding: 0.55rem 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: var(--surface-container); }
+    .search-item-name { font-weight: 600; font-size: 0.9rem; }
+    .search-item-meta {
+      font-family: var(--font-label);
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Inspector Card */
+    .inspector-card {
+      border-top: 3px solid var(--secondary);
+    }
+    .inspector-card.is-pos { border-top-color: var(--positive); }
+    .inspector-card.is-dec { border-top-color: var(--decline); }
+    .inspector-card.is-warn { border-top-color: var(--warning); }
+
+    .inspector-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .inspector-code {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      text-transform: uppercase;
+    }
+    .inspector-name {
+      font-family: var(--font-headline);
+      font-weight: 600;
+      font-size: 1.45rem;
+      line-height: 1.15;
+      margin: 0.15rem 0 0 0;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: var(--badge-radius);
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    .status-badge.pos {
+      background: var(--positive-soft);
+      color: var(--positive-strong);
+    }
+    .status-badge.dec {
+      background: var(--decline-soft);
+      color: var(--decline-strong);
+    }
+    .status-badge.warn {
+      background: var(--warning-soft);
+      color: var(--tertiary);
+    }
+
+    .inspector-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-sm);
+      padding: var(--space-sm) 0;
+      border-top: 1px solid var(--outline-variant);
+      border-bottom: 1px solid var(--outline-variant);
+      margin-bottom: var(--space-md);
+    }
+    .metric-cell-label {
+      font-family: var(--font-label);
+      font-size: 0.6875rem;
+      text-transform: uppercase;
+      color: var(--on-surface-variant);
+    }
+    .metric-cell-val {
+      font-family: var(--font-label);
+      font-weight: 600;
+      font-size: 1.05rem;
+      font-variant-numeric: tabular-nums;
+      margin-top: 0.15rem;
+    }
+    .val-pos { color: var(--positive-strong); }
+    .val-dec { color: var(--decline-strong); }
+    .val-warn { color: var(--tertiary); }
+
+    .inspector-ranks {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+    }
+    .inspector-ranks strong {
+      color: var(--on-surface);
+      font-family: var(--font-label);
+      font-weight: 600;
+    }
+    .inspector-actions {
+      margin-top: var(--space-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    /* Ranking Comparison Card */
+    .rank-tabs {
+      display: flex;
+      gap: var(--space-xs);
+    }
+    .rank-split {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-md);
+      margin-top: var(--space-md);
+    }
+    .rank-block-title {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+      margin: 0 0 var(--space-xs) 0;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .rank-block-title.pos { color: var(--positive-strong); }
+    .rank-block-title.dec { color: var(--decline-strong); }
+    .rank-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-top: 1px solid var(--outline-variant);
+    }
+    .rank-row-btn {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--outline-variant);
+      padding: 0.45rem 0.25rem;
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space-xs);
+      cursor: pointer;
+      text-align: left;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .rank-row-btn:hover { background: var(--surface-container); }
+    .index-num {
+      font-family: var(--font-label);
+      font-weight: 600;
+      font-size: var(--label-size);
+      color: var(--secondary);
+    }
+    .rank-name {
+      font-weight: 600;
+      font-size: 0.875rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .rank-stat {
+      font-family: var(--font-label);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Section Divider */
+    .section-header {
+      border-bottom: var(--section-rule);
+      padding-bottom: var(--space-sm);
+      margin-top: var(--space-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+    .section-header-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    /* 586-Commune Mosaic */
+    .mosaic-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .mosaic-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(12px, 1fr));
+      gap: 3px;
+    }
+    .mosaic-cell {
+      height: 14px;
+      border-radius: 1.5px;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transition: transform var(--dur-micro) var(--ease-out);
+    }
+    .mosaic-cell:hover,
+    .mosaic-cell.selected {
+      transform: scale(1.35);
+      outline: 2px solid var(--on-surface);
+      z-index: 2;
+      position: relative;
+    }
+    .mosaic-cell.c-pos-hi { background: var(--positive-strong); }
+    .mosaic-cell.c-pos-lo { background: var(--positive-mid); }
+    .mosaic-cell.c-warn { background: var(--warning); }
+    .mosaic-cell.c-dec-lo { background: var(--decline-mid); }
+    .mosaic-cell.c-dec-hi { background: var(--decline-strong); }
+    .mosaic-cell.dimmed { opacity: 0.18; }
+    .mosaic-hover-bar {
+      margin-top: var(--space-sm);
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      font-family: var(--font-label);
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+      background: var(--surface-container);
+      padding: 0.35rem 0.75rem;
+      border-radius: var(--rounded);
+    }
+
+    /* Full Table */
+    .table-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      justify-content: space-between;
+      gap: var(--space-md);
+      margin-bottom: var(--space-md);
+    }
+    .table-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: var(--space-md);
+    }
+    .select-field {
+      min-height: 44px;
+      padding: 0.45rem 2rem 0.45rem 0.75rem;
+      border: 1px solid var(--input-border);
+      border-radius: var(--rounded);
+      background: var(--surface-container-low);
+      font-size: 0.875rem;
+    }
+    .table-count {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+    .table-scroll {
+      max-height: 480px;
+      overflow-y: auto;
+      border-top: var(--section-rule);
+      border-bottom: 1px solid var(--outline-variant);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-container);
+      z-index: 5;
+      text-align: left;
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.65rem 0.75rem;
+      border-bottom: var(--section-rule);
+      white-space: nowrap;
+    }
+    thead th.num { text-align: right; }
+    .sort-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      font: inherit;
+      text-transform: inherit;
+      letter-spacing: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      color: var(--on-surface);
+    }
+    .sort-btn.active { color: var(--secondary); font-weight: 700; }
+    tbody tr {
+      border-bottom: 1px solid var(--outline-variant);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    tbody tr:hover { background: var(--surface-container); }
+    tbody tr.selected-row { background: var(--surface-container-high); }
+    tbody td {
+      padding: 0.55rem 0.75rem;
+      vertical-align: middle;
+    }
+    tbody td.num {
+      text-align: right;
+      font-family: var(--font-label);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    tbody td.code-cell {
+      font-family: var(--font-label);
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+    }
+    .geo-pin-tag {
+      display: inline-block;
+      margin-left: 0.4rem;
+      font-family: var(--font-label);
+      font-size: 0.68rem;
+      padding: 0.08rem 0.35rem;
+      border-radius: 2px;
+      background: var(--surface-container-high);
+      color: var(--secondary);
+    }
+
+    /* Aside / Methodology */
+    .aside-box {
+      background: var(--surface-container);
+      border-top: var(--section-rule);
+      padding: var(--space-md) var(--space-lg);
+      border-radius: 0 0 var(--rounded-lg) var(--rounded-lg);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+      gap: var(--space-lg);
+    }
+    .aside-box h3 {
+      font-family: var(--font-headline);
+      font-size: 1.0625rem;
+      margin: 0 0 var(--space-xs) 0;
+    }
+    .aside-box p {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+      max-width: 65ch;
+    }
+
+    @media (max-width: 980px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      #map {
+        height: 460px;
+        min-height: 460px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-sm);
+        gap: var(--space-md);
+      }
+      .figure-card {
+        padding: var(--space-md);
+      }
+      #map {
+        height: 400px;
+        min-height: 400px;
+      }
+      .inspector-metrics {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-grid">
+    <header>
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">Atlas démographique · 31</span>
+          <span class="dossier-meta">Haute-Garonne · Évolution annuelle 2019–2025</span>
+        </div>
+        <span class="dossier-meta" id="header-commune-count">586 communes analysées</span>
+      </div>
+      <h1 class="title">Croissance toulousaine et déclin pyrénéen : carte démographique de la Haute-Garonne</h1>
+      <p class="standfirst">
+        Explorez commune par commune l'opposition entre les pôles en croissance démographique (en vert) et les territoires en perte d'habitants (en rouge), en pourcentage annuel comme en volume net.
+      </p>
+    </header>
+
+    <!-- KPI Summary Row -->
+    <section aria-label="Indicateurs clés du département" class="kpi-grid">
+      <article class="figure-card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Communes en croissance</span>
+          <span class="kpi-dot pos" aria-hidden="true"></span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value pos" id="kpi-pos-count">—</span>
+          <span class="kpi-share" id="kpi-pos-share">—</span>
+        </div>
+        <div class="kpi-sub" id="kpi-pos-sub">Gagnent des habitants chaque année</div>
+        <div class="kpi-bar" aria-hidden="true"><span class="pos" id="kpi-pos-bar" style="width: 0%"></span></div>
+      </article>
+
+      <article class="figure-card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Communes en déclin</span>
+          <span class="kpi-dot dec" aria-hidden="true"></span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value dec" id="kpi-dec-count">—</span>
+          <span class="kpi-share" id="kpi-dec-share">—</span>
+        </div>
+        <div class="kpi-sub" id="kpi-dec-sub">Perdent des habitants chaque année</div>
+        <div class="kpi-bar" aria-hidden="true"><span class="dec" id="kpi-dec-bar" style="width: 0%"></span></div>
+      </article>
+
+      <article class="figure-card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Communes stables (0,0 %)</span>
+          <span class="kpi-dot warn" aria-hidden="true"></span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value warn" id="kpi-warn-count">—</span>
+          <span class="kpi-share" id="kpi-warn-share">—</span>
+        </div>
+        <div class="kpi-sub" id="kpi-warn-sub">Variation annuelle nulle</div>
+        <div class="kpi-bar" aria-hidden="true"><span class="warn" id="kpi-warn-bar" style="width: 0%"></span></div>
+      </article>
+
+      <article class="figure-card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Solde annuel net estimé</span>
+          <span class="kpi-dot net" aria-hidden="true"></span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value net" id="kpi-net-vol">—</span>
+          <span class="kpi-share" id="kpi-total-pop">—</span>
+        </div>
+        <div class="kpi-sub" id="kpi-net-sub">Balance gains / pertes sur 586 communes</div>
+        <div class="kpi-bar" aria-hidden="true"><span class="net" id="kpi-net-bar" style="width: 100%"></span></div>
+      </article>
+    </section>
+
+    <!-- Main Interactive Map + Inspector -->
+    <main class="workspace-grid">
+      <section class="figure-card" aria-label="Carte interactive de la Haute-Garonne">
+        <div class="panel-header">
+          <h2 class="panel-title">Carte territoriale des communes repères</h2>
+          <span class="panel-subtitle" id="map-visible-counter">117 communes repères géo-positionnées</span>
+        </div>
+
+        <div class="controls-row">
+          <div class="control-group">
+            <span class="control-label">Dynamique affichée</span>
+            <div class="btn-group" role="group" aria-label="Filtrer la dynamique démographique">
+              <button type="button" class="btn btn-sm active" id="flt-all" aria-pressed="true" onclick="setStatusFilter('all')">Toutes</button>
+              <button type="button" class="btn btn-sm pos-filter" id="flt-pos" aria-pressed="false" onclick="setStatusFilter('pos')">Croissance (+)</button>
+              <button type="button" class="btn btn-sm dec-filter" id="flt-dec" aria-pressed="false" onclick="setStatusFilter('dec')">Déclin (−)</button>
+              <button type="button" class="btn btn-sm warn-filter" id="flt-warn" aria-pressed="false" onclick="setStatusFilter('warn')">Stables (0 %)</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Taille des cercles</span>
+            <div class="btn-group" role="group" aria-label="Choisir l'indicateur de taille">
+              <button type="button" class="btn btn-sm active" id="mode-rate" aria-pressed="true" onclick="setSizeMode('rate')">Intensité (%)</button>
+              <button type="button" class="btn btn-sm" id="mode-vol" aria-pressed="false" onclick="setSizeMode('vol')">Volume (hab./an)</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Zoom rapide</span>
+            <div class="btn-group" role="group" aria-label="Recadrer la carte">
+              <button type="button" class="btn btn-sm" onclick="zoomPreset('dept')">Département</button>
+              <button type="button" class="btn btn-sm" onclick="zoomPreset('toulouse')">Aire toulousaine</button>
+              <button type="button" class="btn btn-sm" onclick="zoomPreset('comminges')">Comminges &amp; Luchon</button>
+              <button type="button" class="btn btn-sm" onclick="zoomPreset('volvestre')">Volvestre &amp; Lauragais</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-shell">
+          <div id="map" role="region" aria-label="Carte vectorielle interactive de la Haute-Garonne"></div>
+        </div>
+
+        <div class="map-footer">
+          <div class="legend-grid">
+            <div class="legend-group">
+              <span class="legend-title">Code couleur</span>
+              <span class="legend-item"><span class="swatch pos-hi"></span>Forte croissance (&ge; +2 %)</span>
+              <span class="legend-item"><span class="swatch pos-lo"></span>Croissance (0 à +2 %)</span>
+              <span class="legend-item"><span class="swatch warn"></span>Stable (0,0 %)</span>
+              <span class="legend-item"><span class="swatch dec-lo"></span>Déclin (0 à −2 %)</span>
+              <span class="legend-item"><span class="swatch dec-hi"></span>Fort déclin (&le; −2 %)</span>
+            </div>
+            <span class="map-caption" id="map-size-caption">Rayon proportionnel à l'intensité du taux annuel (%)</span>
+          </div>
+          <span class="map-caption">
+            Fond cartographique schématique (Haute-Garonne 31, réseau hydrographique de la Garonne et frontière pyrénéenne) · Données : Population Haute-Garonne 2019–2025
+          </span>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Search + Detail + Top 10 Compare -->
+      <aside class="sidebar-stack" aria-label="Inspection et classements">
+        <div class="figure-card">
+          <div class="search-wrap">
+            <label class="control-label" for="commune-search">Rechercher parmi les 586 communes</label>
+            <div class="search-input-box">
+              <input
+                id="commune-search"
+                class="search-input"
+                type="text"
+                autocomplete="off"
+                placeholder="Ex. : Toulouse, Bagnères-de-Luchon, Cirès…"
+                oninput="handleSearchInput(this.value)"
+                onfocus="handleSearchFocus()"
+              >
+              <button type="button" class="search-clear" id="search-clear-btn" aria-label="Effacer la recherche" onclick="clearSearch()">
+                <i data-lucide="x" width="16" height="16"></i>
+              </button>
+            </div>
+            <div id="search-results" class="search-results" role="listbox" aria-label="Résultats de recherche"></div>
+          </div>
+        </div>
+
+        <article class="figure-card inspector-card is-pos" id="inspector-card" aria-live="polite">
+          <div class="inspector-head">
+            <div>
+              <div class="inspector-code" id="insp-code">INSEE 31555 · Aire toulousaine</div>
+              <h2 class="inspector-name" id="insp-name">Toulouse</h2>
+            </div>
+            <span class="status-badge pos" id="insp-badge">Croissance</span>
+          </div>
+
+          <div class="inspector-metrics">
+            <div>
+              <div class="metric-cell-label">Population</div>
+              <div class="metric-cell-val" id="insp-pop">523 875 hab.</div>
+            </div>
+            <div>
+              <div class="metric-cell-label">Évolution / an</div>
+              <div class="metric-cell-val val-pos" id="insp-rate">+1,0 %</div>
+            </div>
+            <div>
+              <div class="metric-cell-label">Solde estimé</div>
+              <div class="metric-cell-val val-pos" id="insp-vol">+5 239 hab./an</div>
+            </div>
+          </div>
+
+          <div class="inspector-ranks">
+            <div>Rang démographique (population) : <strong id="insp-pop-rank">1er / 586</strong></div>
+            <div>Rang de variation annuelle (%) : <strong id="insp-rate-rank">—</strong></div>
+          </div>
+
+          <div class="inspector-actions">
+            <button type="button" class="btn btn-sm" id="insp-center-btn" onclick="centerSelectedOnMap()">
+              <i data-lucide="crosshair" width="15" height="15"></i>
+              Localiser sur la carte
+            </button>
+            <span class="panel-subtitle" id="insp-geo-note">Commune positionnée sur la carte</span>
+          </div>
+        </article>
+
+        <article class="figure-card">
+          <div class="panel-header" style="margin-bottom: var(--space-sm);">
+            <h2 class="panel-title" style="font-size: 1.15rem;">Palmarès des extrêmes</h2>
+            <div class="rank-tabs" role="group" aria-label="Mode de classement">
+              <button type="button" class="btn btn-sm active" id="rank-mode-vol" aria-pressed="true" onclick="setRankMode('vol')">Volume</button>
+              <button type="button" class="btn btn-sm" id="rank-mode-pct" aria-pressed="false" onclick="setRankMode('pct')">Taux (%)</button>
+            </div>
+          </div>
+          <div class="rank-split">
+            <div>
+              <h3 class="rank-block-title pos">
+                <i data-lucide="trending-up" width="15" height="15"></i>
+                Plus fortes croissances
+              </h3>
+              <ul class="rank-list" id="rank-top-pos"></ul>
+            </div>
+            <div>
+              <h3 class="rank-block-title dec">
+                <i data-lucide="trending-down" width="15" height="15"></i>
+                Plus forts déclins
+              </h3>
+              <ul class="rank-list" id="rank-top-dec"></ul>
+            </div>
+          </div>
+        </article>
+      </aside>
+    </main>
+
+    <!-- Section 2: All 586 Communes Mosaic -->
+    <section aria-label="Vue exhaustive des 586 communes">
+      <div class="section-header">
+        <div class="section-header-left">
+          <span class="dossier-pill">Panorama intégral</span>
+          <h2 class="panel-title">Les 586 communes classées de la plus dynamique au plus fort déclin</h2>
+        </div>
+        <span class="dossier-meta">Chaque tuile = 1 commune</span>
+      </div>
+
+      <div class="figure-card" style="margin-top: var(--space-md);">
+        <div class="mosaic-legend">
+          <span class="panel-subtitle">Cliquez sur n'importe quelle tuile pour inspecter la commune correspondante.</span>
+          <div class="legend-group">
+            <span class="legend-item"><span class="swatch pos-hi"></span>Croissance (&ge; +2 %)</span>
+            <span class="legend-item"><span class="swatch pos-lo"></span>Croissance (&lt; +2 %)</span>
+            <span class="legend-item"><span class="swatch warn"></span>0,0 %</span>
+            <span class="legend-item"><span class="swatch dec-lo"></span>Déclin (&gt; −2 %)</span>
+            <span class="legend-item"><span class="swatch dec-hi"></span>Déclin (&le; −2 %)</span>
+          </div>
+        </div>
+        <div class="mosaic-grid" id="mosaic-grid" role="list" aria-label="Mosaïque des 586 communes"></div>
+        <div class="mosaic-hover-bar" id="mosaic-hover-bar">
+          <span>Survolez ou cliquez une tuile pour lire sa fiche rapide.</span>
+          <span>+22,6 % (Bourg-d'Oueil) &rarr; −10,9 % (Cirès, Caubous)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Sortable & Filterable Data Table -->
+    <section aria-label="Tableau complet des communes">
+      <div class="figure-card">
+        <div class="panel-header">
+          <h2 class="panel-title">Index complet des communes de Haute-Garonne</h2>
+          <span class="table-count" id="table-count-label">586 communes affichées</span>
+        </div>
+
+        <div class="table-controls">
+          <div class="table-filters">
+            <div class="control-group">
+              <label class="control-label" for="tbl-status-select">Dynamique</label>
+              <select id="tbl-status-select" class="select-field" onchange="applyTableFilters()">
+                <option value="all">Toutes les dynamiques</option>
+                <option value="pos">Croissance démographique (&gt; 0 %)</option>
+                <option value="dec">Déclin démographique (&lt; 0 %)</option>
+                <option value="warn">Stabilité (0,0 %)</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="tbl-size-select">Taille de commune</label>
+              <select id="tbl-size-select" class="select-field" onchange="applyTableFilters()">
+                <option value="all">Toutes les tailles</option>
+                <option value="micro">Moins de 200 hab.</option>
+                <option value="small">200 à 1 999 hab.</option>
+                <option value="town">2 000 à 9 999 hab.</option>
+                <option value="city">10 000 hab. et plus</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label class="control-label" for="tbl-filter-input">Filtrer par nom</label>
+              <input
+                id="tbl-filter-input"
+                class="search-input"
+                style="min-width: 220px;"
+                type="text"
+                placeholder="Nom ou code INSEE…"
+                oninput="applyTableFilters()"
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th><button type="button" class="sort-btn" id="sort-name" onclick="setTableSort('name')">Commune</button></th>
+                <th class="num"><button type="button" class="sort-btn" id="sort-pop" onclick="setTableSort('pop')">Population</button></th>
+                <th class="num"><button type="button" class="sort-btn active" id="sort-pct" onclick="setTableSort('pct')">Évolution / an &darr;</button></th>
+                <th class="num"><button type="button" class="sort-btn" id="sort-vol" onclick="setTableSort('vol')">Solde estimé</button></th>
+              </tr>
+            </thead>
+            <tbody id="commune-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Methodology & Sources -->
+    <footer class="aside-box">
+      <div>
+        <h3>Méthodologie &amp; lecture cartographique</h3>
+        <p>
+          Les communes sont opposées selon le signe de leur taux de variation annuel : <strong>vert</strong> pour les communes en croissance (&gt; 0 %), <strong>rouge brique</strong> pour les communes en déclin (&lt; 0 %) et <strong>ocre</strong> pour une évolution nulle (0,0 %). Le solde annuel estimé en habitants est calculé à partir de la population municipale et du taux annuel déclaré.
+        </p>
+      </div>
+      <div>
+        <h3>Sources &amp; couverture géographique</h3>
+        <p>
+          Données démographiques issues du jeu <em>Population Haute-Garonne évolution 2019–2025</em> (586 communes) et des synthèses régionales associées. La carte principale positionne 117 communes repères réparties sur l'ensemble des bassins de vie ; les 586 communes sont toutes consultables via la recherche, la mosaïque et l'index complet. Fond cartographique schématique généré côté client.
+        </p>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // Complete dataset of 586 communes of Haute-Garonne: [INSEE, Name, Population, AnnualRatePct]
+    const RAW_COMMUNES = [
+      ['31001',`Agassac`,114,-1.1],['31002',`Aignes`,246,0.3],['31003',`Aigrefeuille`,1339,0.9],
+      ['31004',`Ayguesvives`,2893,1.3],['31005',`Alan`,292,-0.1],['31006',`Albiac`,226,0.4],
+      ['31007',`Ambax`,54,-2.8],['31008',`Anan`,264,0.7],['31009',`Antichan-de-Frontignes`,143,-4.3],
+      ['31010',`Antignac`,97,-0.3],['31011',`Arbas`,286,1.1],['31012',`Arbon`,110,1.8],
+      ['31013',`Ardiège`,382,1.1],['31014',`Arguenos`,77,-0.8],['31015',`Argut-Dessous`,21,-0.8],
+      ['31017',`Arlos`,99,-0.3],['31018',`Arnaud-Guilhem`,227,0.0],['31019',`Artigue`,44,5.5],
+      ['31020',`Aspet`,881,0.1],['31021',`Aspret-Sarrat`,132,0.5],['31022',`Aucamville`,9846,1.6],
+      ['31023',`Aulon`,351,2.1],['31024',`Auragne`,508,3.2],['31025',`Aureville`,1058,2.3],
+      ['31026',`Auriac-sur-Vendinelle`,999,-0.9],['31027',`Auribail`,198,-0.2],['31028',`Aurignac`,1221,-0.3],
+      ['31029',`Aurin`,332,-0.1],['31030',`Ausseing`,76,-0.4],['31031',`Ausson`,599,0.3],
+      ['31032',`Aussonne`,7929,1.6],['31033',`Auterive`,10504,1.0],['31034',`Auzas`,233,0.1],
+      ['31035',`Auzeville-Tolosane`,4897,3.1],['31036',`Auzielle`,1656,0.8],['31037',`Avignonet-Lauragais`,1542,-0.6],
+      ['31038',`Azas`,680,0.4],['31039',`Bachas`,85,0.8],['31040',`Bachos`,29,-3.1],
+      ['31041',`Bagiry`,106,-1.1],['31042',`Bagnères-de-Luchon`,2049,-1.8],['31043',`Balesta`,174,3.7],
+      ['31044',`Balma`,18470,1.8],['31045',`Barbazan`,514,0.6],['31046',`Baren`,8,-6.5],
+      ['31047',`Bax`,100,1.4],['31048',`Baziège`,3724,1.6],['31049',`Bazus`,617,1.1],
+      ['31050',`Beauchalot`,676,0.8],['31051',`Beaufort`,468,0.0],['31052',`Beaumont-sur-Lèze`,1664,0.8],
+      ['31053',`Beaupuy`,1268,-0.9],['31054',`Beauteville`,182,-0.2],['31055',`Beauville`,165,-0.8],
+      ['31056',`Beauzelle`,9141,4.6],['31057',`Belberaud`,1731,2.4],['31058',`Belbèze-de-Lauragais`,122,-0.8],
+      ['31059',`Belbèze-en-Comminges`,104,-1.5],['31060',`Bélesta-en-Lauragais`,116,0.7],['31061',`Bellegarde-Sainte-Marie`,202,0.9],
+      ['31062',`Bellesserre`,103,-0.6],['31063',`Benque`,172,0.6],['31064',`Benque-Dessous-et-Dessus`,31,2.3],
+      ['31065',`Bérat`,3112,0.4],['31066',`Bessières`,4467,1.3],['31067',`Bezins-Garraux`,49,2.6],
+      ['31068',`Billière`,28,0.6],['31069',`Blagnac`,27715,1.4],['31070',`Blajan`,412,-1.5],
+      ['31071',`Bois-de-la-Pierre`,480,1.4],['31072',`Boissède`,59,-2.3],['31073',`Bondigoux`,779,2.8],
+      ['31074',`Bonrepos-Riquet`,380,4.7],['31075',`Bonrepos-sur-Aussonnelle`,1243,0.2],['31076',`Bordes-de-Rivière`,463,-0.3],
+      ['31077',`Le Born`,638,1.2],['31078',`Boudrac`,145,-0.2],['31079',`Bouloc`,4798,0.3],
+      ['31080',`Boulogne-sur-Gesse`,1702,0.5],['31081',`Bourg-d'Oueil`,17,22.6],['31082',`Bourg-Saint-Bernard`,1131,0.3],
+      ['31083',`Boussan`,222,-0.8],['31084',`Boussens`,1145,1.3],['31085',`Boutx`,243,-0.4],
+      ['31086',`Bouzin`,84,-0.8],['31087',`Bragayrac`,300,-1.2],['31088',`Brax`,3080,1.2],
+      ['31089',`Bretx`,671,-0.2],['31090',`Brignemont`,364,-0.5],['31091',`Bruguières`,6857,2.4],
+      ['31092',`Burgalays`,107,-1.9],['31093',`Le Burgaud`,930,-0.5],['31094',`Buzet-sur-Tarn`,3194,1.8],
+      ['31095',`Cabanac-Cazaux`,127,-0.1],['31096',`Cabanac-Séguenville`,203,2.0],['31097',`Le Cabanial`,474,0.4],
+      ['31098',`Cadours`,1141,0.8],['31099',`Caignac`,397,-0.1],['31100',`Calmont`,2553,1.2],
+      ['31101',`Cambernard`,506,1.3],['31102',`Cambiac`,251,2.2],['31103',`Canens`,63,1.1],
+      ['31104',`Capens`,658,-0.5],['31105',`Caragoudes`,238,0.7],['31106',`Caraman`,2531,-0.1],
+      ['31107',`Carbonne`,5571,-0.6],['31108',`Cardeilhac`,256,-0.8],['31109',`Cassagnabère-Tournas`,474,0.2],
+      ['31110',`Cassagne`,634,-0.3],['31111',`Castagnac`,326,2.6],['31112',`Castagnède`,169,-1.9],
+      ['31113',`Castanet-Tolosan`,15473,1.4],['31114',`Castelbiague`,217,-1.7],['31115',`Castelgaillard`,68,2.4],
+      ['31116',`Castelginest`,11235,0.8],['31117',`Castelmaurou`,4692,1.2],['31118',`Castelnau-d'Estrétefonds`,7001,1.0],
+      ['31119',`Castelnau-Picampeau`,234,2.0],['31120',`Le Castéra`,805,1.9],['31121',`Castéra-Vignoles`,75,2.9],
+      ['31122',`Casties-Labrande`,95,-2.9],['31123',`Castillon-de-Larboust`,87,2.7],['31124',`Castillon-de-Saint-Martory`,397,0.4],
+      ['31125',`Cathervielle`,24,-6.5],['31126',`Caubiac`,460,2.5],['31127',`Caubous`,2,-10.9],
+      ['31128',`Caujac`,881,0.6],['31129',`Cazarilh-Laspènes`,12,-5.6],['31130',`Cazaril-Tambourès`,94,1.9],
+      ['31131',`Cazaunous`,73,0.7],['31132',`Cazaux-Layrisse`,56,-2.2],['31133',`Cazeaux-de-Larboust`,91,-1.4],
+      ['31134',`Cazeneuve-Montaut`,68,-3.3],['31135',`Cazères`,4888,0.3],['31136',`Cépet`,2464,2.1],
+      ['31137',`Cessales`,183,2.8],['31138',`Charlas`,222,-2.0],['31139',`Chaum`,222,2.2],
+      ['31140',`Chein-Dessus`,211,3.0],['31141',`Ciadoux`,249,2.2],['31142',`Cier-de-Luchon`,250,0.8],
+      ['31143',`Cier-de-Rivière`,266,-0.7],['31144',`Cierp-Gaud`,680,-1.2],['31145',`Cintegabelle`,3025,0.6],
+      ['31146',`Cirès`,7,-10.9],['31147',`Clarac`,664,0.2],['31148',`Clermont-le-Fort`,486,-0.7],
+      ['31149',`Colomiers`,42062,0.9],['31150',`Cornebarrieu`,9392,4.1],['31151',`Corronsac`,904,0.9],
+      ['31152',`Coueilles`,78,-3.1],['31153',`Couladère`,414,-0.1],['31155',`Couret`,239,0.6],
+      ['31156',`Cox`,403,2.0],['31157',`Cugnaux`,20127,0.7],['31158',`Cuguron`,163,-1.5],
+      ['31159',`Le Cuing`,481,0.3],['31160',`Daux`,2751,2.1],['31161',`Deyme`,1496,3.2],
+      ['31162',`Donneville`,1151,1.1],['31163',`Drémil-Lafage`,2614,-0.2],['31164',`Drudas`,213,0.9],
+      ['31165',`Eaunes`,6661,0.8],['31166',`Empeaux`,304,1.4],['31167',`Encausse-les-Thermes`,603,-2.5],
+      ['31168',`Eoux`,130,0.0],['31169',`Escalquens`,7062,0.2],['31170',`Escanecrabe`,206,-2.9],
+      ['31171',`Espanès`,289,-0.7],['31172',`Esparron`,50,1.0],['31173',`Esperce`,313,2.7],
+      ['31174',`Estadens`,520,-0.6],['31175',`Estancarbon`,620,0.3],['31176',`Esténos`,188,-0.3],
+      ['31177',`Eup`,141,0.6],['31178',`Fabas`,192,-0.7],['31179',`Le Faget`,326,0.2],
+      ['31180',`Falga`,128,-1.4],['31181',`Le Fauga`,2790,4.9],['31182',`Fenouillet`,5966,2.0],
+      ['31183',`Figarol`,307,-0.5],['31184',`Flourens`,2108,0.4],['31185',`Folcarde`,128,1.5],
+      ['31186',`Fonbeauzard`,3366,1.9],['31187',`Fonsorbes`,12780,0.8],['31188',`Fontenilles`,5884,0.0],
+      ['31189',`Forgues`,216,-0.3],['31190',`Fos`,254,1.4],['31191',`Fougaron`,108,2.0],
+      ['31192',`Fourquevaux`,989,4.1],['31193',`Le Fousseret`,1857,-0.4],['31194',`Francarville`,191,2.1],
+      ['31195',`Francazal`,29,-1.6],['31196',`Francon`,230,-1.0],['31197',`Franquevielle`,364,1.8],
+      ['31198',`Le Fréchet`,130,4.3],['31199',`Fronsac`,195,-0.4],['31200',`Frontignan-de-Comminges`,82,0.6],
+      ['31201',`Frontignan-Savès`,65,-1.9],['31202',`Fronton`,6944,1.7],['31203',`Frouzins`,9798,0.9],
+      ['31204',`Fustignac`,66,-3.6],['31205',`Gagnac-sur-Garonne`,3171,0.2],['31206',`Gaillac-Toulza`,1367,0.7],
+      ['31207',`Galié`,87,1.8],['31208',`Ganties`,278,-2.7],['31209',`Garac`,173,2.8],
+      ['31210',`Gardouch`,1363,1.0],['31211',`Gargas`,820,2.6],['31212',`Garidech`,1965,0.3],
+      ['31213',`Garin`,141,-1.6],['31215',`Gauré`,457,-0.4],['31216',`Gémil`,524,11.8],
+      ['31217',`Génos`,69,0.2],['31218',`Gensac-de-Boulogne`,122,1.0],['31219',`Gensac-sur-Garonne`,465,0.7],
+      ['31220',`Gibel`,409,1.4],['31221',`Gouaux-de-Larboust`,38,-9.5],['31222',`Gouaux-de-Luchon`,44,-0.7],
+      ['31223',`Goudex`,39,-1.6],['31224',`Gourdan-Polignan`,1172,-0.4],['31225',`Goutevernisse`,180,-0.5],
+      ['31226',`Gouzens`,86,1.0],['31227',`Goyrans`,876,0.6],['31228',`Gragnague`,2734,5.6],
+      ['31229',`Gratens`,881,4.0],['31230',`Gratentour`,5217,2.9],['31231',`Grazac`,931,5.1],
+      ['31232',`Grenade`,9308,0.9],['31233',`Grépiac`,1009,0.2],['31234',`Le Grès`,457,0.6],
+      ['31235',`Guran`,60,5.3],['31236',`Herran`,76,0.7],['31237',`His`,231,-0.1],
+      ['31238',`Huos`,491,0.3],['31239',`L'Isle-en-Dodon`,1629,-0.1],['31240',`Issus`,669,1.8],
+      ['31241',`Izaut-de-l'Hôtel`,308,0.7],['31242',`Jurvielle`,28,7.6],['31243',`Juzes`,83,3.1],
+      ['31244',`Juzet-de-Luchon`,353,-1.3],['31245',`Juzet-d'Izaut`,171,-1.6],['31246',`Labarthe-Inard`,859,-0.1],
+      ['31247',`Labarthe-Rivière`,1320,0.2],['31248',`Labarthe-sur-Lèze`,6985,1.8],['31249',`Labastide-Beauvoir`,1304,0.6],
+      ['31250',`Labastide-Clermont`,729,1.3],['31251',`Labastide-Paumès`,150,0.6],['31252',`Labastide-Saint-Sernin`,1910,-0.4],
+      ['31253',`Labastidette`,2902,-0.2],['31254',`Labège`,4538,2.1],['31255',`Labroquère`,323,0.2],
+      ['31256',`Labruyère-Dorsa`,338,2.6],['31258',`Lacaugne`,267,1.7],['31259',`Lacroix-Falgarde`,2072,-0.1],
+      ['31260',`Laffite-Toupière`,102,1.0],['31261',`Lafitte-Vigordane`,1153,-1.0],['31262',`Lagarde`,418,-0.1],
+      ['31263',`Lagardelle-sur-Lèze`,3339,0.9],['31264',`Lagrâce-Dieu`,542,-0.5],['31265',`Lagraulet-Saint-Nicolas`,289,3.0],
+      ['31266',`Lahage`,219,1.6],['31267',`Lahitère`,51,-4.2],['31268',`Lalouret-Laffiteau`,129,-0.8],
+      ['31269',`Lamasquère`,1725,2.2],['31270',`Landorthe`,1035,0.4],['31271',`Lanta`,2310,1.2],
+      ['31272',`Lapeyrère`,61,-1.1],['31273',`Lapeyrouse-Fossat`,3116,1.3],['31274',`Larcan`,181,-0.1],
+      ['31275',`Laréole`,152,-0.9],['31276',`Larroque`,292,0.3],['31277',`Lasserre-Pradère`,1615,0.8],
+      ['31278',`Latoue`,322,0.3],['31279',`Latour`,79,0.4],['31280',`Latrape`,457,3.5],
+      ['31281',`Launac`,1396,0.7],['31282',`Launaguet`,9140,0.2],['31283',`Lautignac`,245,-1.4],
+      ['31284',`Lauzerville`,1568,-0.9],['31285',`Lavalette`,795,0.8],['31286',`Lavelanet-de-Comminges`,646,0.9],
+      ['31287',`Lavernose-Lacasse`,4030,3.6],['31288',`Layrac-sur-Tarn`,336,1.3],['31289',`Lécussan`,244,-2.3],
+      ['31290',`Lège`,33,-1.4],['31291',`Léguevin`,10251,1.5],['31292',`Lescuns`,79,1.3],
+      ['31293',`Lespinasse`,3666,4.4],['31294',`Lespiteau`,85,-1.1],['31295',`Lespugue`,75,-1.7],
+      ['31296',`Lestelle-de-Saint-Martory`,432,-0.2],['31297',`Lévignac`,2224,0.7],['31299',`Lherm`,3938,0.7],
+      ['31300',`Lieoux`,134,0.9],['31301',`Lilhac`,145,1.7],['31302',`Lodes`,315,1.3],
+      ['31303',`Longages`,3456,1.5],['31304',`Loubens-Lauragais`,453,0.1],['31305',`Loudet`,190,-0.6],
+      ['31306',`Lourde`,126,5.4],['31308',`Luscan`,46,-0.7],['31309',`Lussan-Adeilhac`,230,0.1],
+      ['31310',`Lux`,341,0.1],['31311',`La Magdelaine-sur-Tarn`,1287,1.4],['31312',`Mailholas`,34,-0.5],
+      ['31313',`Malvezie`,108,-0.3],['31314',`Mancioux`,395,0.5],['31315',`Mane`,982,0.4],
+      ['31316',`Marignac`,461,-1.0],['31317',`Marignac-Lasclares`,472,0.1],['31318',`Marignac-Laspeyres`,201,-0.4],
+      ['31319',`Marliac`,143,0.6],['31320',`Marquefave`,1014,1.0],['31321',`Marsoulas`,145,2.5],
+      ['31322',`Martisserre`,60,-1.6],['31323',`Martres-de-Rivière`,427,3.3],['31324',`Martres-Tolosane`,2405,-0.1],
+      ['31325',`Mascarville`,171,-1.5],['31326',`Massabrac`,148,8.1],['31327',`Mauran`,196,-1.5],
+      ['31328',`Mauremont`,372,2.7],['31329',`Maurens`,204,-0.3],['31330',`Mauressac`,485,-0.7],
+      ['31331',`Maureville`,297,-0.6],['31332',`Mauvaisin`,257,2.9],['31333',`Mauvezin`,87,-0.4],
+      ['31334',`Mauzac`,1352,0.6],['31335',`Mayrègne`,28,1.9],['31336',`Mazères-sur-Salat`,624,-0.1],
+      ['31337',`Melles`,116,3.9],['31338',`Menville`,817,0.8],['31339',`Mérenvielle`,469,-0.7],
+      ['31340',`Mervilla`,308,1.0],['31341',`Merville`,7125,2.8],['31342',`Milhas`,197,2.2],
+      ['31343',`Mirambeau`,65,1.1],['31344',`Miramont-de-Comminges`,755,-0.2],['31345',`Miremont`,2787,1.0],
+      ['31346',`Mirepoix-sur-Tarn`,1149,0.7],['31347',`Molas`,163,-0.4],['31348',`Moncaup`,40,1.3],
+      ['31349',`Mondavezan`,863,-0.8],['31350',`Mondilhan`,103,4.1],['31351',`Mondonville`,6580,4.1],
+      ['31352',`Mondouzil`,223,-0.1],['31353',`Monès`,80,-1.6],['31354',`Monestrol`,64,2.9],
+      ['31355',`Mons`,1870,1.0],['31356',`Montaigut-sur-Save`,2061,1.9],['31357',`Montastruc-de-Salies`,293,-0.7],
+      ['31358',`Montastruc-la-Conseillère`,3688,0.5],['31359',`Montastruc-Savès`,66,-1.0],['31360',`Montauban-de-Luchon`,491,-0.4],
+      ['31361',`Montaut`,588,2.2],['31362',`Montberaud`,207,0.3],['31363',`Montbernard`,226,0.7],
+      ['31364',`Montberon`,3141,0.3],['31365',`Montbrun-Bocage`,606,4.3],['31366',`Montbrun-Lauragais`,770,2.8],
+      ['31367',`Montclar-de-Comminges`,83,1.5],['31368',`Montclar-Lauragais`,242,0.0],['31369',`Mont-de-Galié`,22,-10.2],
+      ['31370',`Montégut-Bourjac`,129,-1.7],['31371',`Montégut-Lauragais`,390,-1.3],['31372',`Montespan`,495,1.3],
+      ['31373',`Montesquieu-Guittaut`,166,-1.2],['31374',`Montesquieu-Lauragais`,1022,0.2],['31375',`Montesquieu-Volvestre`,2977,-0.7],
+      ['31376',`Montgaillard-de-Salies`,111,1.1],['31377',`Montgaillard-Lauragais`,666,-1.1],['31378',`Montgaillard-sur-Save`,63,-4.3],
+      ['31379',`Montgazin`,183,0.5],['31380',`Montgeard`,613,3.2],['31381',`Montgiscard`,2612,0.5],
+      ['31382',`Montgras`,116,0.6],['31383',`Montjoire`,1225,-1.0],['31384',`Montlaur`,1825,0.5],
+      ['31385',`Montmaurin`,191,-0.8],['31386',`Montoulieu-Saint-Bernard`,244,2.2],['31387',`Montoussin`,119,-1.3],
+      ['31388',`Montpitol`,323,-3.0],['31389',`Montrabé`,4611,1.9],['31390',`Montréjeau`,2618,-0.8],
+      ['31391',`Montsaunès`,451,-0.1],['31392',`Mourvilles-Basses`,72,-1.3],['31393',`Mourvilles-Hautes`,161,-0.6],
+      ['31394',`Moustajon`,124,-0.7],['31395',`Muret`,26826,1.3],['31396',`Nailloux`,4408,1.9],
+      ['31397',`Nénigan`,55,-0.3],['31398',`Nizan-Gesse`,112,2.6],['31399',`Noé`,3221,1.7],
+      ['31400',`Nogaret`,92,0.4],['31401',`Noueilles`,382,-0.5],['31402',`Odars`,910,0.1],
+      ['31403',`Ondes`,828,1.3],['31404',`Oô`,106,0.8],['31405',`Ore`,121,1.0],
+      ['31406',`Palaminy`,776,-0.8],['31407',`Paulhac`,1255,0.2],['31408',`Payssous`,79,-1.8],
+      ['31409',`Péchabou`,2495,1.0],['31410',`Pechbonnieu`,5044,1.8],['31411',`Pechbusque`,1027,1.4],
+      ['31412',`Péguilhan`,312,2.6],['31413',`Pelleport`,557,1.5],['31414',`Peyrissas`,88,1.6],
+      ['31415',`Peyrouzet`,79,-0.6],['31416',`Peyssies`,769,4.7],['31417',`Pibrac`,9368,1.5],
+      ['31418',`Pin-Balma`,1285,5.4],['31419',`Le Pin-Murelet`,161,-1.2],['31420',`Pinsaguel`,2796,-0.3],
+      ['31421',`Pins-Justaret`,4752,1.6],['31422',`Plagne`,97,0.7],['31423',`Plagnole`,366,3.0],
+      ['31424',`Plaisance-du-Touch`,21259,1.5],['31425',`Le Plan`,454,0.4],['31426',`Pointis-de-Rivière`,812,-0.8],
+      ['31427',`Pointis-Inard`,918,-0.4],['31428',`Polastron`,70,4.7],['31429',`Pompertuzat`,2247,-0.4],
+      ['31430',`Ponlat-Taillebourg`,655,1.6],['31431',`Portet-d'Aspet`,63,0.5],['31432',`Portet-de-Luchon`,35,-1.4],
+      ['31433',`Portet-sur-Garonne`,9706,-0.2],['31434',`Poubeau`,78,-0.4],['31435',`Poucharramet`,1005,1.2],
+      ['31436',`Pouy-de-Touges`,431,0.8],['31437',`Pouze`,91,1.1],['31439',`Préserville`,805,1.9],
+      ['31440',`Proupiary`,58,-3.3],['31441',`Prunet`,169,2.2],['31442',`Puydaniel`,605,1.5],
+      ['31443',`Puymaurin`,305,0.8],['31444',`Puysségur`,134,-0.6],['31445',`Quint-Fonsegrives`,6189,0.8],
+      ['31446',`Ramonville-Saint-Agne`,15505,1.0],['31447',`Razecueillé`,27,-4.2],['31448',`Rebigue`,520,1.6],
+      ['31449',`Régades`,150,1.3],['31450',`Renneville`,619,2.1],['31451',`Revel`,9896,0.4],
+      ['31452',`Rieucazé`,46,-3.2],['31453',`Rieumajou`,121,-2.0],['31454',`Rieumes`,3470,-0.5],
+      ['31455',`Rieux-Volvestre`,2728,0.7],['31456',`Riolas`,60,2.7],['31457',`Roquefort-sur-Garonne`,797,0.1],
+      ['31458',`Roques`,5704,3.1],['31459',`Roquesérière`,966,4.2],['31460',`Roquettes`,4325,0.4],
+      ['31461',`Rouède`,278,-0.6],['31462',`Rouffiac-Tolosan`,2619,5.2],['31463',`Roumens`,253,0.4],
+      ['31464',`Sabonnères`,321,-0.1],['31465',`Saccourvielle`,21,1.7],['31466',`Saiguède`,784,-0.5],
+      ['31467',`Saint-Alban`,6713,1.3],['31468',`Saint-André`,236,0.2],['31469',`Saint-Araille`,136,-0.1],
+      ['31470',`Saint-Aventin`,74,2.4],['31471',`Saint-Béat-Lez`,381,-0.1],['31472',`Saint-Bertrand-de-Comminges`,263,1.5],
+      ['31473',`Saint-Cézert`,446,0.5],['31474',`Saint-Christaud`,234,-0.4],['31475',`Saint-Clar-de-Rivière`,1830,4.4],
+      ['31476',`Saint-Élix-le-Château`,948,0.5],['31477',`Saint-Élix-Séglan`,56,4.9],['31478',`Saint-Félix-Lauragais`,1255,-0.1],
+      ['31479',`Saint-Ferréol-de-Comminges`,57,-0.9],['31480',`Sainte-Foy-d'Aigrefeuille`,2650,3.4],['31481',`Sainte-Foy-de-Peyrolières`,2078,-0.1],
+      ['31482',`Saint-Frajou`,202,-0.9],['31483',`Saint-Gaudens`,12256,0.7],['31484',`Saint-Geniès-Bellevue`,2464,-0.4],
+      ['31485',`Saint-Germier`,138,2.9],['31486',`Saint-Hilaire`,2023,6.7],['31487',`Saint-Ignan`,213,-1.1],
+      ['31488',`Saint-Jean`,11176,0.2],['31489',`Saint-Jean-Lherm`,459,2.5],['31490',`Saint-Jory`,9427,6.7],
+      ['31491',`Saint-Julia`,447,1.3],['31492',`Saint-Julien-sur-Garonne`,598,1.3],['31493',`Saint-Lary-Boujean`,131,-0.1],
+      ['31494',`Saint-Laurent`,176,-0.2],['31495',`Saint-Léon`,1238,-0.7],['31496',`Sainte-Livrade`,256,-0.1],
+      ['31497',`Saint-Loup-Cammas`,2317,0.7],['31498',`Saint-Loup-en-Comminges`,37,0.0],['31499',`Saint-Lys`,10030,0.9],
+      ['31500',`Saint-Mamet`,554,0.0],['31501',`Saint-Marcel-Paulel`,487,1.9],['31502',`Saint-Marcet`,358,-0.1],
+      ['31503',`Saint-Martory`,1011,0.2],['31504',`Saint-Médard`,231,0.6],['31505',`Saint-Michel`,303,-0.8],
+      ['31506',`Saint-Orens-de-Gameville`,15038,2.9],['31507',`Saint-Paul-sur-Save`,1917,2.8],['31508',`Saint-Paul-d'Oueil`,47,5.5],
+      ['31509',`Saint-Pé-d'Ardet`,163,0.8],['31510',`Saint-Pé-Delbosc`,143,0.2],['31511',`Saint-Pierre`,274,2.7],
+      ['31512',`Saint-Pierre-de-Lages`,961,1.2],['31513',`Saint-Plancard`,402,0.4],['31514',`Saint-Rome`,58,-0.3],
+      ['31515',`Saint-Rustice`,458,0.8],['31516',`Saint-Sauveur`,2311,4.3],['31517',`Saint-Sulpice-sur-Lèze`,2315,-0.1],
+      ['31518',`Saint-Thomas`,638,1.7],['31519',`Saint-Vincent`,220,1.6],['31520',`Sajas`,104,-2.6],
+      ['31521',`Saleich`,331,-0.4],['31522',`Salherm`,69,2.6],['31523',`Salies-du-Salat`,1715,-0.5],
+      ['31524',`Salles-et-Pratviel`,119,-1.3],['31525',`Salles-sur-Garonne`,577,-0.3],['31526',`La Salvetat-Saint-Gilles`,8540,0.1],
+      ['31527',`La Salvetat-Lauragais`,153,0.3],['31528',`Saman`,139,2.1],['31529',`Samouillan`,110,-0.3],
+      ['31530',`Sana`,218,-2.2],['31531',`Sarrecave`,69,-2.0],['31532',`Sarremezan`,90,-0.5],
+      ['31533',`Saubens`,2402,0.7],['31534',`Saussens`,228,1.5],['31535',`Sauveterre-de-Comminges`,716,0.8],
+      ['31536',`Saux-et-Pomarède`,252,0.0],['31537',`Savarthès`,204,2.1],['31538',`Savères`,203,-1.3],
+      ['31539',`Sédeilhac`,60,-0.5],['31540',`Ségreville`,315,-0.3],['31541',`Seilh`,3540,1.3],
+      ['31542',`Seilhan`,203,-0.6],['31543',`Sénarens`,109,-0.6],['31544',`Sengouagnet`,245,2.2],
+      ['31545',`Sepx`,233,1.7],['31546',`Seyre`,136,0.8],['31547',`Seysses`,10890,2.3],
+      ['31548',`Signac`,39,-4.4],['31549',`Sode`,17,-1.8],['31550',`Soueich`,509,-0.5],
+      ['31551',`Tarabel`,598,1.7],['31552',`Terrebasse`,127,-1.4],['31553',`Thil`,1166,0.3],
+      ['31554',`Touille`,238,0.0],['31555',`Toulouse`,523875,1.0],['31556',`Les Tourreilles`,368,-0.4],
+      ['31557',`Tournefeuille`,30352,1.3],['31558',`Toutens`,444,2.3],['31559',`Trébons-de-Luchon`,9,4.3],
+      ['31560',`Trébons-sur-la-Grasse`,521,1.6],['31561',`L'Union`,13225,1.9],['31562',`Urau`,122,0.3],
+      ['31563',`Vacquiers`,1539,2.3],['31564',`Valcabrère`,155,1.5],['31565',`Valentine`,858,-0.4],
+      ['31566',`Vallègue`,517,-0.1],['31567',`Vallesvilles`,509,2.7],['31568',`Varennes`,261,-0.7],
+      ['31569',`Vaudreuille`,407,1.0],['31570',`Vaux`,310,0.3],['31571',`Vendine`,262,-1.4],
+      ['31572',`Venerque`,3106,2.3],['31573',`Verfeil`,4127,2.0],['31574',`Vernet`,3471,2.1],
+      ['31575',`Vieille-Toulouse`,1292,1.7],['31576',`Vieillevigne`,338,-0.8],['31577',`Vignaux`,159,1.7],
+      ['31578',`Vigoulet-Auzil`,1076,2.4],['31579',`Villariès`,937,2.9],['31580',`Villate`,1235,3.5],
+      ['31581',`Villaudric`,1748,1.7],['31582',`Villefranche-de-Lauragais`,5105,1.0],['31583',`Villematier`,1181,1.5],
+      ['31584',`Villemur-sur-Tarn`,6411,1.0],['31585',`Villeneuve-de-Rivière`,1752,-0.4],['31586',`Villeneuve-Lécussan`,492,-2.2],
+      ['31587',`Villeneuve-lès-Bouloc`,1759,1.3],['31588',`Villeneuve-Tolosane`,11273,1.9],['31589',`Villenouvelle`,1550,1.3],
+      ['31590',`Binos`,41,-1.5],['31591',`Escoulis`,76,-0.6],['31592',`Larra`,2339,2.3],
+      ['31593',`Cazac`,73,-2.7]
+    ];
+
+    // Verified coordinates [lat, lng, basin] for 96 key communes across all subregions of Haute-Garonne
+    const GEO_COORDS = {
+      '31555': [43.6045, 1.4442, `Aire toulousaine`],
+      '31149': [43.6131, 1.3356, `Aire toulousaine`],
+      '31557': [43.5844, 1.3444, `Aire toulousaine`],
+      '31069': [43.6353, 1.3903, `Aire toulousaine`],
+      '31395': [43.4611, 1.3264, `Aire toulousaine`],
+      '31424': [43.5656, 1.2969, `Aire toulousaine`],
+      '31157': [43.5381, 1.3442, `Aire toulousaine`],
+      '31044': [43.6103, 1.4994, `Aire toulousaine`],
+      '31446': [43.5417, 1.4767, `Aire toulousaine`],
+      '31113': [43.5161, 1.4981, `Aire toulousaine`],
+      '31506': [43.5519, 1.5353, `Aire toulousaine`],
+      '31561': [43.6561, 1.4839, `Aire toulousaine`],
+      '31187': [43.5364, 1.2314, `Aire toulousaine`],
+      '31488': [43.6653, 1.5036, `Aire toulousaine`],
+      '31116': [43.6942, 1.4342, `Aire toulousaine`],
+      '31588': [43.5231, 1.3419, `Aire toulousaine`],
+      '31547': [43.4983, 1.3122, `Aire toulousaine`],
+      '31033': [43.3506, 1.4744, `Vallée de l'Ariège`],
+      '31291': [43.5994, 1.2328, `Aire toulousaine`],
+      '31499': [43.5142, 1.1783, `Aire toulousaine`],
+      '31022': [43.6681, 1.4311, `Aire toulousaine`],
+      '31203': [43.5156, 1.3253, `Aire toulousaine`],
+      '31433': [43.5219, 1.4064, `Aire toulousaine`],
+      '31490': [43.7422, 1.3694, `Nord toulousain`],
+      '31150': [43.6494, 1.3264, `Aire toulousaine`],
+      '31417': [43.6172, 1.2858, `Aire toulousaine`],
+      '31232': [43.7717, 1.2933, `Nord toulousain`],
+      '31056': [43.6658, 1.3778, `Aire toulousaine`],
+      '31282': [43.6739, 1.4578, `Aire toulousaine`],
+      '31526': [43.5758, 1.2719, `Aire toulousaine`],
+      '31032': [43.6828, 1.3183, `Aire toulousaine`],
+      '31341': [43.7208, 1.2981, `Nord toulousain`],
+      '31169': [43.5181, 1.5608, `Aire toulousaine`],
+      '31118': [43.7392, 1.3578, `Nord toulousain`],
+      '31248': [43.4519, 1.4006, `Aire toulousaine`],
+      '31202': [43.8403, 1.3894, `Frontonnais`],
+      '31091': [43.7242, 1.4114, `Nord toulousain`],
+      '31165': [43.4203, 1.3531, `Aire toulousaine`],
+      '31351': [43.6714, 1.2878, `Aire toulousaine`],
+      '31584': [43.8658, 1.5050, `Frontonnais`],
+      '31445': [43.5853, 1.5414, `Aire toulousaine`],
+      '31182': [43.6794, 1.3944, `Aire toulousaine`],
+      '31188': [43.5533, 1.1914, `Aire toulousaine`],
+      '31458': [43.5103, 1.3764, `Aire toulousaine`],
+      '31230': [43.7214, 1.4314, `Nord toulousain`],
+      '31410': [43.7042, 1.4664, `Nord toulousain`],
+      '31035': [43.5272, 1.4822, `Aire toulousaine`],
+      '31079': [43.7803, 1.4050, `Frontonnais`],
+      '31421': [43.4675, 1.3853, `Aire toulousaine`],
+      '31117': [43.6775, 1.5319, `Nord toulousain`],
+      '31389': [43.6431, 1.5244, `Aire toulousaine`],
+      '31254': [43.5289, 1.5300, `Aire toulousaine`],
+      '31066': [43.8008, 1.6061, `Nord-Est`],
+      '31573': [43.6572, 1.6611, `Nord-Est`],
+      '31358': [43.7169, 1.5903, `Nord-Est`],
+      '31293': [43.7081, 1.3742, `Nord toulousain`],
+      '31541': [43.6947, 1.3536, `Aire toulousaine`],
+      '31181': [43.3958, 1.2939, `Vallée de la Garonne`],
+      '31228': [43.6811, 1.5844, `Nord-Est`],
+      '31462': [43.6633, 1.5244, `Aire toulousaine`],
+      '31486': [43.4219, 1.2794, `Vallée de la Garonne`],
+      '31284': [43.5531, 1.5639, `Lauragais`],
+      '31418': [43.6239, 1.5333, `Aire toulousaine`],
+      '31383': [43.7736, 1.5453, `Frontonnais`],
+      '31216': [43.7358, 1.5914, `Nord-Est`],
+      '31451': [43.4586, 2.0044, `Lauragais`],
+      '31582': [43.3994, 1.7186, `Lauragais`],
+      '31396': [43.3564, 1.6242, `Lauragais`],
+      '31048': [43.4553, 1.6150, `Lauragais`],
+      '31381': [43.4581, 1.5733, `Lauragais`],
+      '31106': [43.5300, 1.7581, `Lauragais`],
+      '31037': [43.3661, 1.7894, `Lauragais`],
+      '31145': [43.3131, 1.5306, `Vallée de l'Ariège`],
+      '31107': [43.2939, 1.2264, `Volvestre`],
+      '31135': [43.2067, 1.0867, `Volvestre`],
+      '31454': [43.4125, 1.1194, `Savès`],
+      '31375': [43.2094, 1.2289, `Volvestre`],
+      '31455': [43.2581, 1.1878, `Volvestre`],
+      '31193': [43.2806, 1.0664, `Volvestre`],
+      '31261': [43.2983, 1.1628, `Volvestre`],
+      '31326': [43.2261, 1.3514, `Volvestre`],
+      '31239': [43.3814, 0.8358, `Savès & Comminges`],
+      '31080': [43.2903, 0.6447, `Comminges`],
+      '31028': [43.2186, 0.8797, `Comminges`],
+      '31324': [43.1986, 1.0114, `Comminges`],
+      '31483': [43.1081, 0.7236, `Comminges`],
+      '31390': [43.0853, 0.5697, `Comminges`],
+      '31523': [43.1033, 0.9581, `Comminges`],
+      '31224': [43.0772, 0.5772, `Comminges`],
+      '31503': [43.1419, 0.9303, `Comminges`],
+      '31020': [43.0153, 0.8031, `Piémont pyrénéen`],
+      '31167': [43.0486, 0.7414, `Piémont pyrénéen`],
+      '31378': [43.2750, 0.7278, `Comminges`],
+      '31471': [42.9150, 0.6922, `Pyrénées`],
+      '31472': [43.0258, 0.5711, `Piémont pyrénéen`],
+      '31042': [42.7906, 0.5939, `Pays de Luchon`],
+      '31144': [42.9133, 0.6131, `Pyrénées`],
+      '31337': [42.8678, 0.7586, `Pyrénées`],
+      '31190': [42.8744, 0.7358, `Pyrénées`],
+      '31009': [42.9742, 0.6650, `Pyrénées`],
+      '31306': [42.9844, 0.6594, `Pyrénées`],
+      '31369': [42.9886, 0.5747, `Pyrénées`],
+      '31548': [42.9050, 0.6292, `Pyrénées`],
+      '31046': [42.8694, 0.6186, `Pays de Luchon`],
+      '31015': [42.8903, 0.7194, `Pyrénées`],
+      '31081': [42.8586, 0.4978, `Pays de Luchon`],
+      '31146': [42.8528, 0.5169, `Pays de Luchon`],
+      '31127': [42.8503, 0.5253, `Pays de Luchon`],
+      '31242': [42.8186, 0.4878, `Pays de Luchon`],
+      '31125': [42.8108, 0.5025, `Pays de Luchon`],
+      '31221': [42.7969, 0.4911, `Pays de Luchon`],
+      '31508': [42.8264, 0.5511, `Pays de Luchon`],
+      '31465': [42.8147, 0.5625, `Pays de Luchon`],
+      '31559': [42.8053, 0.5692, `Pays de Luchon`],
+      '31129': [42.8011, 0.5794, `Pays de Luchon`],
+      '31019': [42.8331, 0.6183, `Pays de Luchon`],
+      '31549': [42.8214, 0.6139, `Pays de Luchon`]
+    };
+
+    // Schematic territorial boundary of Haute-Garonne (31) and schematic Garonne river course
+    const HAUTE_GARONNE_POLY = [
+      [43.91, 1.46], [43.88, 1.56], [43.76, 1.67], [43.65, 1.73], [43.47, 2.04],
+      [43.36, 1.88], [43.29, 1.65], [43.18, 1.38], [43.09, 1.15], [42.98, 0.99],
+      [42.84, 0.84], [42.75, 0.66], [42.69, 0.52], [42.76, 0.44], [42.92, 0.48],
+      [43.07, 0.51], [43.18, 0.52], [43.32, 0.60], [43.41, 0.82], [43.48, 1.04],
+      [43.61, 1.12], [43.76, 1.00], [43.83, 1.24], [43.91, 1.46]
+    ];
+
+    const GARONNE_SCHEMATIC = [
+      [42.86, 0.74], [42.99, 0.62], [43.08, 0.58], [43.11, 0.73], [43.15, 0.94],
+      [43.21, 1.09], [43.29, 1.23], [43.40, 1.29], [43.46, 1.33], [43.52, 1.41],
+      [43.60, 1.44], [43.68, 1.39], [43.74, 1.36], [43.78, 1.29], [43.84, 1.25]
+    ];
+
+    const ZONE_LABELS = [
+      [43.78, 1.45, `FRONTONNAIS & NORD`],
+      [43.61, 1.42, `AIRE TOULOUSAINE`],
+      [43.43, 1.79, `LAURAGAIS`],
+      [43.27, 1.18, `VOLVESTRE & SAVÈS`],
+      [43.14, 0.75, `COMMINGES`],
+      [42.81, 0.62, `PYRÉNÉES · LUCHON`],
+      [42.71, 0.56, `FRONTIÈRE ESPAGNOLE`]
+    ];
+
+    const ARIEGE_SCHEMATIC = [
+      [43.25, 1.59], [43.31, 1.53], [43.35, 1.47], [43.45, 1.43], [43.52, 1.41]
+    ];
+
+    const PYRENEES_BORDER = [
+      [42.77, 0.35], [42.69, 0.52], [42.75, 0.66], [42.84, 0.84], [42.80, 1.05]
+    ];
+
+    // Build enriched dataset
+    const COMMUNES = RAW_COMMUNES.map(([code, name, pop, pct]) => {
+      const volExact = (pop * pct) / 100;
+      const volRound = Math.round(volExact);
+      const status = pct > 0 ? 'pos' : (pct < 0 ? 'dec' : 'warn');
+      const geo = GEO_COORDS[code] || null;
+      return {
+        code,
+        name,
+        pop,
+        pct,
+        volExact,
+        volRound,
+        status,
+        lat: geo ? geo[0] : null,
+        lng: geo ? geo[1] : null,
+        basin: geo ? geo[2] : `Haute-Garonne`
+      };
+    });
+
+    // Compute exact ranks
+    const sortedByPop = [...COMMUNES].sort((a, b) => b.pop - a.pop);
+    sortedByPop.forEach((c, idx) => { c.popRank = idx + 1; });
+    const sortedByPct = [...COMMUNES].sort((a, b) => b.pct - a.pct || b.pop - a.pop);
+    sortedByPct.forEach((c, idx) => { c.pctRank = idx + 1; });
+
+    const COMMUNE_BY_CODE = new Map(COMMUNES.map(c => [c.code, c]));
+
+    // State
+    let currentFilter = 'all';
+    let currentSizeMode = 'rate';
+    let currentRankMode = 'vol';
+    let selectedCode = '31555'; // Toulouse default
+    let tableSortKey = 'pct';
+    let tableSortDir = 'desc';
+    let leafletMap = null;
+    let markerLayer = null;
+    const markersByCode = new Map();
+
+    // Read theme tokens from :root
+    function getToken(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function formatInt(n) {
+      return new Intl.NumberFormat('fr-FR').format(n);
+    }
+
+    function formatPct(pct) {
+      const sign = pct > 0 ? '+' : (pct < 0 ? '−' : '');
+      return `${sign}${Math.abs(pct).toFixed(1).replace('.', ',')} %`;
+    }
+
+    function formatVol(vol) {
+      const sign = vol > 0 ? '+' : (vol < 0 ? '−' : '');
+      return `${sign}${formatInt(Math.abs(vol))} hab./an`;
+    }
+
+    function getStatusColor(c) {
+      if (c.pct >= 2) return getToken('--positive-strong');
+      if (c.pct > 0) return getToken('--positive-mid');
+      if (c.pct === 0) return getToken('--warning');
+      if (c.pct > -2) return getToken('--decline-mid');
+      return getToken('--decline-strong');
+    }
+
+    function getMosaicClass(c) {
+      if (c.pct >= 2) return 'c-pos-hi';
+      if (c.pct > 0) return 'c-pos-lo';
+      if (c.pct === 0) return 'c-warn';
+      if (c.pct > -2) return 'c-dec-lo';
+      return 'c-dec-hi';
+    }
+
+    // Populate KPI summary cards strictly from dataset
+    function renderKPIs() {
+      const total = COMMUNES.length;
+      const posList = COMMUNES.filter(c => c.status === 'pos');
+      const decList = COMMUNES.filter(c => c.status === 'dec');
+      const warnList = COMMUNES.filter(c => c.status === 'warn');
+
+      const posPctShare = ((posList.length / total) * 100).toFixed(1).replace('.', ',');
+      const decPctShare = ((decList.length / total) * 100).toFixed(1).replace('.', ',');
+      const warnPctShare = ((warnList.length / total) * 100).toFixed(1).replace('.', ',');
+
+      const totalPop = COMMUNES.reduce((acc, c) => acc + c.pop, 0);
+      const totalGain = Math.round(posList.reduce((acc, c) => acc + c.volExact, 0));
+      const totalLoss = Math.round(decList.reduce((acc, c) => acc + c.volExact, 0));
+      const netVol = totalGain + totalLoss;
+
+      const setEl = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+      };
+
+      setEl('header-commune-count', `${total} communes analysées`);
+      setEl('kpi-pos-count', formatInt(posList.length));
+      setEl('kpi-pos-share', `(${posPctShare} %)`);
+      setEl('kpi-pos-sub', `+${formatInt(totalGain)} hab./an cumulés`);
+      const posBar = document.getElementById('kpi-pos-bar');
+      if (posBar) posBar.style.width = `${(posList.length / total) * 100}%`;
+
+      setEl('kpi-dec-count', formatInt(decList.length));
+      setEl('kpi-dec-share', `(${decPctShare} %)`);
+      setEl('kpi-dec-sub', `−${formatInt(Math.abs(totalLoss))} hab./an cumulés`);
+      const decBar = document.getElementById('kpi-dec-bar');
+      if (decBar) decBar.style.width = `${(decList.length / total) * 100}%`;
+
+      setEl('kpi-warn-count', formatInt(warnList.length));
+      setEl('kpi-warn-share', `(${warnPctShare} %)`);
+      const warnBar = document.getElementById('kpi-warn-bar');
+      if (warnBar) warnBar.style.width = `${Math.max(2, (warnList.length / total) * 100)}%`;
+
+      setEl('kpi-net-vol', `${netVol >= 0 ? '+' : '−'}${formatInt(Math.abs(netVol))} / an`);
+      setEl('kpi-total-pop', `sur ${formatInt(totalPop)} hab.`);
+    }
+
+    // Initialize Leaflet schematic vector map (Pattern 8: fine local schematic without countries-50m)
+    function initMap() {
+      const mapEl = document.getElementById('map');
+      if (!mapEl || typeof L === 'undefined') return;
+
+      leafletMap = L.map('map', {
+        center: [43.36, 1.15],
+        zoom: 9,
+        minZoom: 8,
+        maxZoom: 12,
+        scrollWheelZoom: false
+      });
+
+      leafletMap.attributionControl.setPrefix('');
+      leafletMap.attributionControl.addAttribution('Fond schématique 31 · Données INSEE / Source 2019–2025');
+      L.control.scale({ imperial: false, metric: true, position: 'bottomleft' }).addTo(leafletMap);
+
+      drawDepartmentOverlays();
+      renderMapMarkers();
+    }
+
+    function drawDepartmentOverlays() {
+      if (!leafletMap) return;
+      // Haute-Garonne schematic departmental envelope
+      L.polygon(HAUTE_GARONNE_POLY, {
+        fillColor: getToken('--map-dept'),
+        fillOpacity: 0.92,
+        color: getToken('--map-dept-stroke'),
+        weight: 2.2,
+        interactive: false
+      }).addTo(leafletMap);
+
+      // Pyrenean international border schematic (France / Spain)
+      L.polyline(PYRENEES_BORDER, {
+        color: getToken('--decline-mid'),
+        weight: 2,
+        dashArray: '6 4',
+        opacity: 0.75,
+        interactive: false
+      }).addTo(leafletMap);
+
+      // Garonne & Ariège schematic river courses
+      L.polyline(GARONNE_SCHEMATIC, {
+        color: getToken('--map-river'),
+        weight: 3.2,
+        opacity: 0.75,
+        interactive: false
+      }).addTo(leafletMap);
+
+      L.polyline(ARIEGE_SCHEMATIC, {
+        color: getToken('--map-river'),
+        weight: 2.2,
+        opacity: 0.65,
+        interactive: false
+      }).addTo(leafletMap);
+
+      // Territorial basin labels
+      ZONE_LABELS.forEach(([lat, lng, label]) => {
+        L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: 'zone-label-icon',
+            html: `<span class="zone-label-text">${label}</span>`,
+            iconSize: [150, 18],
+            iconAnchor: [75, 9]
+          }),
+          interactive: false
+        }).addTo(leafletMap);
+      });
+
+      markerLayer = L.layerGroup().addTo(leafletMap);
+    }
+
+    function getMarkerRadius(c) {
+      if (currentSizeMode === 'vol') {
+        const av = Math.abs(c.volRound);
+        if (av === 0) return 5;
+        return Math.min(28, Math.max(5.5, 4.5 + Math.sqrt(av) * 0.36));
+      }
+      // Rate intensity mode
+      const ap = Math.abs(c.pct);
+      const popBoost = c.pop > 15000 ? 3.5 : (c.pop > 4000 ? 1.5 : 0);
+      return Math.min(20, Math.max(5.5, 5.5 + Math.sqrt(ap) * 2.7 + popBoost));
+    }
+
+    function renderMapMarkers() {
+      if (!leafletMap) return;
+      if (!markerLayer) markerLayer = L.layerGroup().addTo(leafletMap);
+      markerLayer.clearLayers();
+      markersByCode.clear();
+
+      const geoCommunes = COMMUNES.filter(c => c.lat !== null && c.lng !== null);
+      const visible = geoCommunes.filter(c => currentFilter === 'all' || c.status === currentFilter);
+
+      // Draw larger circles first so smaller ones remain clickable on top
+      const ordered = [...visible].sort((a, b) => getMarkerRadius(b) - getMarkerRadius(a));
+
+      ordered.forEach(c => {
+        const isSelected = c.code === selectedCode;
+        const fill = getStatusColor(c);
+        const radius = getMarkerRadius(c);
+
+        const marker = L.circleMarker([c.lat, c.lng], {
+          radius,
+          fillColor: fill,
+          fillOpacity: isSelected ? 0.98 : 0.84,
+          color: isSelected ? getToken('--on-surface') : getToken('--surface-container-low'),
+          weight: isSelected ? 2.5 : 1.2
+        });
+
+        const signClass = c.status === 'pos' ? 'val-pos' : (c.status === 'dec' ? 'val-dec' : 'val-warn');
+        marker.bindTooltip(
+          `<strong>${c.name}</strong><br>` +
+          `Pop. : ${formatInt(c.pop)} hab.<br>` +
+          `<span class="${signClass}"><strong>${formatPct(c.pct)}</strong> (${formatVol(c.volRound)})</span>`,
+          { direction: 'top', offset: [0, -4] }
+        );
+
+        marker.on('click', () => {
+          selectCommune(c.code, false);
+        });
+
+        marker.addTo(markerLayer);
+        markersByCode.set(c.code, marker);
+      });
+
+      const counterEl = document.getElementById('map-visible-counter');
+      if (counterEl) {
+        counterEl.textContent = `${visible.length} / ${geoCommunes.length} communes repères affichées`;
+      }
+    }
+
+    // Hoisted UI Handlers
+    function setStatusFilter(filter) {
+      currentFilter = filter;
+      const mapBtns = {
+        all: 'flt-all',
+        pos: 'flt-pos',
+        dec: 'flt-dec',
+        warn: 'flt-warn'
+      };
+      Object.entries(mapBtns).forEach(([key, id]) => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          const active = key === filter;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      });
+      renderMapMarkers();
+      updateMosaicDimming();
+    }
+
+    function setSizeMode(mode) {
+      currentSizeMode = mode;
+      const rateBtn = document.getElementById('mode-rate');
+      const volBtn = document.getElementById('mode-vol');
+      if (rateBtn) {
+        rateBtn.classList.toggle('active', mode === 'rate');
+        rateBtn.setAttribute('aria-pressed', mode === 'rate' ? 'true' : 'false');
+      }
+      if (volBtn) {
+        volBtn.classList.toggle('active', mode === 'vol');
+        volBtn.setAttribute('aria-pressed', mode === 'vol' ? 'true' : 'false');
+      }
+      const cap = document.getElementById('map-size-caption');
+      if (cap) {
+        cap.textContent = mode === 'rate'
+          ? `Rayon proportionnel à l'intensité du taux annuel (%)`
+          : `Rayon proportionnel au volume annuel estimé (hab./an)`;
+      }
+      renderMapMarkers();
+    }
+
+    function zoomPreset(preset) {
+      if (!leafletMap) return;
+      const presets = {
+        dept: [[43.36, 1.15], 9],
+        toulouse: [[43.60, 1.42], 11],
+        comminges: [[42.96, 0.65], 10],
+        volvestre: [[43.32, 1.45], 10]
+      };
+      const target = presets[preset];
+      if (target) {
+        leafletMap.flyTo(target[0], target[1], { duration: 0.6 });
+      }
+    }
+
+    function selectCommune(code, panToMap = true) {
+      const c = COMMUNE_BY_CODE.get(code);
+      if (!c) return;
+      selectedCode = code;
+
+      // Update inspector card
+      const card = document.getElementById('inspector-card');
+      if (card) {
+        card.classList.remove('is-pos', 'is-dec', 'is-warn');
+        card.classList.add(`is-${c.status}`);
+      }
+
+      const setEl = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+
+      setEl('insp-code', `INSEE ${c.code} · ${c.basin}`);
+      setEl('insp-name', c.name);
+      setEl('insp-pop', `${formatInt(c.pop)} hab.`);
+      setEl('insp-rate', formatPct(c.pct));
+      setEl('insp-vol', formatVol(c.volRound));
+      setEl('insp-pop-rank', `${c.popRank === 1 ? '1er' : c.popRank + 'e'} / ${COMMUNES.length}`);
+      setEl('insp-rate-rank', `${c.pctRank === 1 ? '1er' : c.pctRank + 'e'} / ${COMMUNES.length}`);
+
+      const badge = document.getElementById('insp-badge');
+      if (badge) {
+        badge.className = `status-badge ${c.status}`;
+        badge.textContent = c.status === 'pos'
+          ? 'Croissance'
+          : (c.status === 'dec' ? 'Déclin' : 'Stable');
+      }
+
+      const rateEl = document.getElementById('insp-rate');
+      const volEl = document.getElementById('insp-vol');
+      const valCls = c.status === 'pos' ? 'val-pos' : (c.status === 'dec' ? 'val-dec' : 'val-warn');
+      if (rateEl) rateEl.className = `metric-cell-val ${valCls}`;
+      if (volEl) volEl.className = `metric-cell-val ${valCls}`;
+
+      const centerBtn = document.getElementById('insp-center-btn');
+      const geoNote = document.getElementById('insp-geo-note');
+      if (c.lat !== null && c.lng !== null) {
+        if (centerBtn) centerBtn.disabled = false;
+        if (geoNote) geoNote.textContent = `Positionnée sur la carte (${c.basin})`;
+        if (panToMap && leafletMap) {
+          leafletMap.flyTo([c.lat, c.lng], Math.max(leafletMap.getZoom(), 10), { duration: 0.55 });
+        }
+      } else {
+        if (centerBtn) centerBtn.disabled = true;
+        if (geoNote) geoNote.textContent = `Commune rurale consultable dans l'index et la mosaïque`;
+      }
+
+      renderMapMarkers();
+      highlightSelectedInMosaicAndTable();
+    }
+
+    function centerSelectedOnMap() {
+      const c = COMMUNE_BY_CODE.get(selectedCode);
+      if (!c || c.lat === null || !leafletMap) return;
+      leafletMap.flyTo([c.lat, c.lng], 11, { duration: 0.55 });
+      const marker = markersByCode.get(c.code);
+      if (marker) marker.openTooltip();
+    }
+
+    // Search
+    function normalizeStr(s) {
+      return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    function handleSearchInput(val) {
+      const clearBtn = document.getElementById('search-clear-btn');
+      const resultsEl = document.getElementById('search-results');
+      if (!resultsEl) return;
+
+      const q = normalizeStr(val.trim());
+      if (clearBtn) clearBtn.classList.toggle('visible', q.length > 0);
+
+      if (q.length < 1) {
+        resultsEl.classList.remove('open');
+        resultsEl.innerHTML = '';
+        return;
+      }
+
+      const matches = COMMUNES
+        .filter(c => normalizeStr(c.name).includes(q) || c.code.includes(q))
+        .sort((a, b) => {
+          const aStarts = normalizeStr(a.name).startsWith(q) ? 0 : 1;
+          const bStarts = normalizeStr(b.name).startsWith(q) ? 0 : 1;
+          return aStarts - bStarts || b.pop - a.pop;
+        })
+        .slice(0, 14);
+
+      if (matches.length === 0) {
+        resultsEl.innerHTML = `<div class="search-item"><span class="search-item-meta">Aucune commune trouvée pour « ${val} »</span></div>`;
+      } else {
+        resultsEl.innerHTML = matches.map(c => {
+          const cls = c.status === 'pos' ? 'val-pos' : (c.status === 'dec' ? 'val-dec' : 'val-warn');
+          return `
+            <button type="button" class="search-item" onclick="pickSearchResult('${c.code}')">
+              <span class="search-item-name">${c.name} <span style="font-weight:400; color:var(--on-surface-variant);">(${formatInt(c.pop)} hab.)</span></span>
+              <span class="search-item-meta ${cls}">${formatPct(c.pct)}</span>
+            </button>
+          `;
+        }).join('');
+      }
+      resultsEl.classList.add('open');
+    }
+
+    function handleSearchFocus() {
+      const input = document.getElementById('commune-search');
+      if (input && input.value.trim().length > 0) {
+        handleSearchInput(input.value);
+      }
+    }
+
+    function pickSearchResult(code) {
+      const c = COMMUNE_BY_CODE.get(code);
+      const input = document.getElementById('commune-search');
+      const resultsEl = document.getElementById('search-results');
+      if (c && input) input.value = c.name;
+      if (resultsEl) resultsEl.classList.remove('open');
+      selectCommune(code, true);
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('commune-search');
+      const clearBtn = document.getElementById('search-clear-btn');
+      const resultsEl = document.getElementById('search-results');
+      if (input) input.value = '';
+      if (clearBtn) clearBtn.classList.remove('visible');
+      if (resultsEl) resultsEl.classList.remove('open');
+    }
+
+    // Rankings Card
+    function setRankMode(mode) {
+      currentRankMode = mode;
+      const volBtn = document.getElementById('rank-mode-vol');
+      const pctBtn = document.getElementById('rank-mode-pct');
+      if (volBtn) {
+        volBtn.classList.toggle('active', mode === 'vol');
+        volBtn.setAttribute('aria-pressed', mode === 'vol' ? 'true' : 'false');
+      }
+      if (pctBtn) {
+        pctBtn.classList.toggle('active', mode === 'pct');
+        pctBtn.setAttribute('aria-pressed', mode === 'pct' ? 'true' : 'false');
+      }
+      renderRankings();
+    }
+
+    function renderRankings() {
+      const posEl = document.getElementById('rank-top-pos');
+      const decEl = document.getElementById('rank-top-dec');
+      if (!posEl || !decEl) return;
+
+      const topPos = currentRankMode === 'vol'
+        ? [...COMMUNES].filter(c => c.volExact > 0).sort((a, b) => b.volExact - a.volExact).slice(0, 5)
+        : [...COMMUNES].filter(c => c.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 5);
+
+      const topDec = currentRankMode === 'vol'
+        ? [...COMMUNES].filter(c => c.volExact < 0).sort((a, b) => a.volExact - b.volExact).slice(0, 5)
+        : [...COMMUNES].filter(c => c.pct < 0).sort((a, b) => a.pct - b.pct).slice(0, 5);
+
+      posEl.innerHTML = topPos.map((c, idx) => `
+        <li>
+          <button type="button" class="rank-row-btn" onclick="selectCommune('${c.code}', true)">
+            <span class="index-num">0${idx + 1}</span>
+            <span class="rank-name">${c.name}</span>
+            <span class="rank-stat val-pos">${currentRankMode === 'vol' ? formatVol(c.volRound) : formatPct(c.pct)}</span>
+          </button>
+        </li>
+      `).join('');
+
+      decEl.innerHTML = topDec.map((c, idx) => `
+        <li>
+          <button type="button" class="rank-row-btn" onclick="selectCommune('${c.code}', true)">
+            <span class="index-num">0${idx + 1}</span>
+            <span class="rank-name">${c.name}</span>
+            <span class="rank-stat val-dec">${currentRankMode === 'vol' ? formatVol(c.volRound) : formatPct(c.pct)}</span>
+          </button>
+        </li>
+      `).join('');
+    }
+
+    // 586-Commune Mosaic
+    function renderMosaic() {
+      const grid = document.getElementById('mosaic-grid');
+      if (!grid) return;
+      grid.innerHTML = sortedByPct.map(c => {
+        const cls = getMosaicClass(c);
+        const sel = c.code === selectedCode ? ' selected' : '';
+        return `<button type="button" class="mosaic-cell ${cls}${sel}" data-code="${c.code}" data-status="${c.status}" title="${c.name} : ${formatPct(c.pct)} (${formatInt(c.pop)} hab.)" aria-label="${c.name}, ${formatPct(c.pct)}" onmouseenter="previewMosaic('${c.code}')" onclick="selectCommune('${c.code}', true)"></button>`;
+      }).join('');
+    }
+
+    function previewMosaic(code) {
+      const c = COMMUNE_BY_CODE.get(code);
+      const bar = document.getElementById('mosaic-hover-bar');
+      if (!c || !bar) return;
+      const cls = c.status === 'pos' ? 'val-pos' : (c.status === 'dec' ? 'val-dec' : 'val-warn');
+      bar.innerHTML = `
+        <span><strong>${c.name}</strong> (INSEE ${c.code}) · ${formatInt(c.pop)} hab.</span>
+        <span class="${cls}"><strong>${formatPct(c.pct)}</strong> · ${formatVol(c.volRound)}</span>
+      `;
+    }
+
+    function updateMosaicDimming() {
+      const cells = document.querySelectorAll('#mosaic-grid .mosaic-cell');
+      cells.forEach(cell => {
+        const st = cell.getAttribute('data-status');
+        cell.classList.toggle('dimmed', currentFilter !== 'all' && st !== currentFilter);
+      });
+    }
+
+    function highlightSelectedInMosaicAndTable() {
+      document.querySelectorAll('#mosaic-grid .mosaic-cell.selected').forEach(el => el.classList.remove('selected'));
+      const targetCell = document.querySelector(`#mosaic-grid .mosaic-cell[data-code="${selectedCode}"]`);
+      if (targetCell) targetCell.classList.add('selected');
+
+      document.querySelectorAll('#commune-table-body tr.selected-row').forEach(el => el.classList.remove('selected-row'));
+      const targetRow = document.querySelector(`#commune-table-body tr[data-code="${selectedCode}"]`);
+      if (targetRow) targetRow.classList.add('selected-row');
+    }
+
+    // Table
+    function setTableSort(key) {
+      if (tableSortKey === key) {
+        tableSortDir = tableSortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        tableSortKey = key;
+        tableSortDir = key === 'name' ? 'asc' : 'desc';
+      }
+
+      const labels = {
+        name: 'Commune',
+        pop: 'Population',
+        pct: 'Évolution / an',
+        vol: 'Solde estimé'
+      };
+      Object.entries(labels).forEach(([k, lbl]) => {
+        const btn = document.getElementById(`sort-${k}`);
+        if (!btn) return;
+        const isAct = k === tableSortKey;
+        btn.classList.toggle('active', isAct);
+        btn.textContent = isAct ? `${lbl} ${tableSortDir === 'desc' ? '↓' : '↑'}` : lbl;
+      });
+      renderTable();
+    }
+
+    function applyTableFilters() {
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('commune-table-body');
+      const countEl = document.getElementById('table-count-label');
+      if (!tbody) return;
+
+      const statusSel = document.getElementById('tbl-status-select');
+      const sizeSel = document.getElementById('tbl-size-select');
+      const filterInp = document.getElementById('tbl-filter-input');
+
+      const statusVal = statusSel ? statusSel.value : 'all';
+      const sizeVal = sizeSel ? sizeSel.value : 'all';
+      const q = filterInp ? normalizeStr(filterInp.value.trim()) : '';
+
+      const filtered = COMMUNES.filter(c => {
+        if (statusVal !== 'all' && c.status !== statusVal) return false;
+        if (sizeVal === 'micro' && c.pop >= 200) return false;
+        if (sizeVal === 'small' && (c.pop < 200 || c.pop >= 2000)) return false;
+        if (sizeVal === 'town' && (c.pop < 2000 || c.pop >= 10000)) return false;
+        if (sizeVal === 'city' && c.pop < 10000) return false;
+        if (q && !normalizeStr(c.name).includes(q) && !c.code.includes(q)) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        let cmp = 0;
+        if (tableSortKey === 'name') {
+          cmp = a.name.localeCompare(b.name, 'fr');
+        } else if (tableSortKey === 'pop') {
+          cmp = a.pop - b.pop;
+        } else if (tableSortKey === 'vol') {
+          cmp = a.volExact - b.volExact;
+        } else {
+          cmp = a.pct - b.pct;
+        }
+        return tableSortDir === 'desc' ? -cmp : cmp;
+      });
+
+      if (countEl) {
+        countEl.textContent = `${filtered.length} commune${filtered.length > 1 ? 's' : ''} affichée${filtered.length > 1 ? 's' : ''}`;
+      }
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: var(--space-lg); color: var(--on-surface-variant);">Aucune commune ne correspond aux critères sélectionnés.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(c => {
+        const cls = c.status === 'pos' ? 'val-pos' : (c.status === 'dec' ? 'val-dec' : 'val-warn');
+        const selCls = c.code === selectedCode ? ' selected-row' : '';
+        const pinTag = c.lat !== null ? `<span class="geo-pin-tag">Carte</span>` : '';
+        return `
+          <tr class="${selCls}" data-code="${c.code}" onclick="selectCommune('${c.code}', true)">
+            <td class="code-cell">${c.code}</td>
+            <td><strong>${c.name}</strong>${pinTag}</td>
+            <td class="num">${formatInt(c.pop)}</td>
+            <td class="num ${cls}"><strong>${formatPct(c.pct)}</strong></td>
+            <td class="num ${cls}">${formatVol(c.volRound)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Close search dropdown on outside click
+    document.addEventListener('click', evt => {
+      const wrap = document.querySelector('.search-wrap');
+      const resultsEl = document.getElementById('search-results');
+      if (wrap && resultsEl && !wrap.contains(evt.target)) {
+        resultsEl.classList.remove('open');
+      }
+    });
+
+    // Boot
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+      renderKPIs();
+      renderRankings();
+      renderMosaic();
+      renderTable();
+      initMap();
+      selectCommune('31555', false);
+    });
+  </script>
+</body>
+</html>
